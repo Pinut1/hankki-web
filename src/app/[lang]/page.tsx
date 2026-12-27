@@ -1,12 +1,11 @@
 import Link from "next/link";
-import { lang as langParam } from "next/root-params";
 import { MenuRow } from "@/components/menu-board";
 import { getMenu, getNews } from "@/lib/data";
 import { dict, formatDate, menuLine, newsText } from "@/lib/i18n";
-import type { Lang } from "@/lib/types";
+import { currentLang } from "@/lib/lang";
 
 export default async function Home() {
-  const lang = (await langParam()) as Lang;
+  const lang = await currentLang();
   const t = dict[lang];
   const [menu, news] = await Promise.all([getMenu(), getNews()]);
   const meals = menu.items.filter((m) => m.category === "main" && !m.isSoldOut).slice(0, 4);

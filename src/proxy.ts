@@ -12,4 +12,5 @@ export function proxy(request: NextRequest) {
   return res;
 }
 
-export const config = { matcher: ["/((?!_next|api|admin|.*\\.[a-z0-9]+$).*)"] };
+// 여기서 빼는 것은 실제로 있는 주소뿐이다. "admin"으로 시작하는 다른 주소(/admin2)나 없는 파일(/foo.png)은 언어를 붙여 404로 보낸다.
+export const config = { matcher: ["/((?!_next/|api/|admin$|admin/|favicon\\.ico$|robots\\.txt$).*)"] };

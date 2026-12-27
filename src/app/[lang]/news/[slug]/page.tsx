@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { lang as langParam } from "next/root-params";
 import { NewsArticle } from "@/components/news-article";
 import { getNews } from "@/lib/data";
 import { dict, newsText } from "@/lib/i18n";
-import type { Lang } from "@/lib/types";
+import { currentLang } from "@/lib/lang";
 
 // 빌드 뒤에 새로 쓴 글도 첫 방문에서 완성된 페이지로 만든다. 없는 글은 404 상태 코드로 답한다.
 export const ensureStatic = "navigation";
@@ -22,13 +21,13 @@ async function findPost(params: PageProps<"/[lang]/news/[slug]">["params"]) {
 }
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/news/[slug]">): Promise<Metadata> {
-  const lang = (await langParam()) as Lang;
+  const lang = await currentLang();
   const { title, body } = newsText(await findPost(params), lang);
   return { title, description: body.replace(/\s+/g, " ").slice(0, 120) };
 }
 
 export default async function NewsDetail({ params }: PageProps<"/[lang]/news/[slug]">) {
-  const lang = (await langParam()) as Lang;
+  const lang = await currentLang();
   const post = await findPost(params);
   return (
     <>

@@ -1,16 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { lang as langParam } from "next/root-params";
 import { getNews } from "@/lib/data";
 import { dict, formatDate, newsText } from "@/lib/i18n";
-import type { Lang } from "@/lib/types";
+import { currentLang } from "@/lib/lang";
 
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: dict[(await langParam()) as Lang].news };
+  return { title: dict[await currentLang()].news };
 }
 
 export default async function NewsList() {
-  const lang = (await langParam()) as Lang;
+  const lang = await currentLang();
   const t = dict[lang];
   const news = await getNews();
   return (

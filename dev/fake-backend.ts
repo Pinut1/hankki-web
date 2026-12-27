@@ -49,6 +49,7 @@ export async function startFakeBackend(port = 0) {
   const freshMenu = () => JSON.parse(readFileSync(new URL("./menu.json", import.meta.url), "utf8"));
   let menu = freshMenu();
   let down = false; // 장애 흉내
+  let loginBusy = false; // 체험 로그인 요청이 몰린 상황
 
   const asUser = <T>(token: string, sql: string, params: unknown[] = []) =>
     pg.transaction(async (tx) => {
@@ -72,10 +73,12 @@ export async function startFakeBackend(port = 0) {
     };
     const token = (req.headers.authorization ?? "").replace("Bearer ", "");
     try {
-      if (url.pathname === "/__reset") { down = false; await seed(); return send(200, {}); }
+      if (url.pathname === "/__reset") { down = loginBusy = false; await seed(); return send(200, {}); }
       if (url.pathname === "/__down") { down = true; return send(200, {}); }
+      if (url.pathname === "/__login-busy") { loginBusy = true; return send(200, {}); }
       if (down) return send(503, { error: "down" });
 
+      if (url.pathname === "/api/demo-login" && loginBusy) return send(429, { error: "rate_limited" });
       if (url.pathname === "/api/demo-login") return send(200, { access_token: OWNER_TOKEN, expires_in: 3600 });
       if (url.pathname === "/api/menu") {
         if (req.method === "GET") return send(200, menu);
@@ -87,6 +90,7 @@ export async function startFakeBackend(port = 0) {
       }
 
       // ----- PostgREST -----
+      if (req.headers.apikey !== ANON_KEY) return send(401, { message: "No API key found in request" });
       if (token !== ANON_KEY && !USERS[token]) return send(401, { message: "JWT expired", code: "PGRST303" });
       const path = url.pathname.replace("/rest/v1/", "");
       if (path === "rpc/replace_news") {
@@ -102,7 +106,7 @@ export async function startFakeBackend(port = 0) {
       const where = () => filters.length
         ? " where " + filters.map(([k, v]) => {
             if (!v.startsWith("eq.")) throw new Error(`unsupported filter ${v}`);
-            return `${ident(k)}::text = ${p(v.slice(3))}`;
+            return `${ident(k)} = ${p(v.slice(3))}`; // 컬럼 타입으로 비교 (잘못된 uuid는 PostgREST처럼 400)
           }).join(" and ")
         : "";
       const returning = req.headers.prefer?.includes("representation") ? ` returning ${cols}` : "";
@@ -119,9 +123,12 @@ export async function startFakeBackend(port = 0) {
           ? `insert into ${table} (${entries.map(([k]) => ident(k)).join(",")}) values (${entries.map(([, v]) => p(v)).join(",")})${returning}`
           : `update ${table} set ${entries.map(([k, v]) => `${ident(k)} = ${p(v)}`).join(",")}${where()}${returning}`;
       }
-      const r = await asUser(token, sql, params);
-      if (req.method === "DELETE") { res.writeHead(204); return res.end(); }
-      return send(req.method === "POST" ? 201 : 200, r.rows);
+      if (req.method === "DELETE") { await asUser(token, sql, params); res.writeHead(204); return res.end(); }
+      // 날짜를 JS Date로 바꾸지 않고 PostgREST처럼 DB가 만든 JSON을 그대로 보낸다
+      const r = returning || req.method === "GET"
+        ? await asUser<{ j: unknown }>(token, `with t as (${sql}) select to_jsonb(t) j from t`, params)
+        : { rows: (await asUser(token, sql, params), []) };
+      return send(req.method === "POST" ? 201 : 200, r.rows.map((x) => x.j));
     } catch (e) {
       const { code, message } = e as { code?: string; message: string };
       // PostgREST와 같은 규칙: 권한 없음 403(로그인)/401(비로그인), 중복 409, 그 밖의 입력 오류 400

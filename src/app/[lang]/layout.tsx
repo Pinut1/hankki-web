@@ -1,17 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { lang as langParam } from "next/root-params";
 import { LangSwitch } from "@/components/lang-switch";
 import { gowun } from "@/lib/fonts";
 import { dict } from "@/lib/i18n";
-import { LANGS, type Lang } from "@/lib/types";
+import { langOrDefault } from "@/lib/lang";
+import { LANGS } from "@/lib/types";
 import "../globals.css";
 
 export const generateStaticParams = () => LANGS.map((lang) => ({ lang }));
 
 export async function generateMetadata(): Promise<Metadata> {
-  const lang = (await langParam()) as Lang;
+  const lang = await langOrDefault();
   const t = dict[lang];
   return {
     title: { default: t.name, template: `%s | ${t.name}` },
@@ -21,7 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function LangLayout({ children }: LayoutProps<"/[lang]">) {
-  const lang = (await langParam()) as Lang;
+  const lang = await langOrDefault();
   const t = dict[lang];
   return (
     <html lang={lang} className={gowun.variable}>

@@ -80,25 +80,42 @@ export async function saveNews(id: string | null, _prev: ActionState, form: Form
   return state;
 }
 
+/** 입력하던 내용이 없는 버튼용. 로그인이 끝났으면 바로 로그인 화면으로 보낸다 */
+async function orLogin<T>(work: Promise<T>): Promise<T> {
+  try {
+    return await work;
+  } catch (e) {
+    if (e instanceof backend.AuthExpired) redirect("/admin/login");
+    throw e;
+  }
+}
+
 export async function removeNews(id: string) {
   const { token, store } = await requireOwner();
-  await backend.deleteNews(token, store, id);
+  await orLogin(backend.deleteNews(token, store, id));
   updateTag("news");
   redirect("/admin");
 }
 
 export async function resetNews() {
   const { token, store } = await requireOwner();
-  await backend.replaceNews(token, store, seedNews);
+  await orLogin(backend.replaceNews(token, store, seedNews));
   updateTag("news");
   redirect("/admin");
 }
 
 export async function saveMenuItem(id: string, _prev: ActionState, form: FormData): Promise<ActionState> {
-  const price = Number(form.get("price"));
-  if (!Number.isInteger(price) || price < 100 || price > 1_000_000) return { message: "가격은 100원부터 1,000,000원까지 숫자로 써 주세요." };
+  // 화면에서 바꾼 것만 온다. 품절만 바꿨는데 화면에 남아 있던 옛 가격까지 저장하지 않기 위해서다.
+  const patch: { price?: number; isSoldOut?: boolean } = {};
+  if (form.has("price")) {
+    const price = Number(form.get("price"));
+    if (!Number.isInteger(price) || price < 100 || price > 1_000_000) return { message: "가격은 100원부터 1,000,000원까지 숫자로 써 주세요." };
+    patch.price = price;
+  }
+  if (form.has("soldOut")) patch.isSoldOut = form.get("soldOut") === "true";
+  if (Object.keys(patch).length === 0) return { message: "바꾼 내용이 없습니다." };
   return guarded(async ({ token }) => {
-    await backend.patchMenuItem(token, id, { price, isSoldOut: form.get("soldOut") === "on" });
+    await backend.patchMenuItem(token, id, patch);
     updateTag("menu");
     return { ok: true, message: "저장했습니다." };
   });

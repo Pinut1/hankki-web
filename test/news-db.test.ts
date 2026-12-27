@@ -23,7 +23,7 @@ const create = async (over: Partial<NewsInput> = {}) => {
   return r.post;
 };
 const raw = (path: string, token: string, init: RequestInit = {}) =>
-  fetch(`${b.url}/rest/v1/${path}`, { ...init, headers: { authorization: `Bearer ${token}`, prefer: "return=representation", ...init.headers } });
+  fetch(`${b.url}/rest/v1/${path}`, { ...init, headers: { apikey: ANON_KEY, authorization: `Bearer ${token}`, prefer: "return=representation", ...init.headers } });
 
 test("방문자에게는 공개한 글만 최신순으로 보인다", async () => {
   const slugs = (await api.fetchPublishedNews()).map((p) => p.slug);
@@ -55,6 +55,7 @@ test("다른 매장 사장님은 우리 글을 고치거나 지울 수 없고, �
 test("로그인했어도 사장님이 아니면 맡은 매장이 없다", async () => {
   expect(await api.fetchOwnerStore(OWNER_TOKEN)).toBe("hankki");
   expect(await api.fetchOwnerStore(GUEST_TOKEN)).toBeNull();
+  expect(await api.fetchOwnerStore(OTHER_TOKEN)).toBeNull(); // 다른 매장 사장님도 이 관리 화면에는 못 들어온다
   await expect(api.fetchOwnerStore("expired")).rejects.toBeInstanceOf(api.AuthExpired);
 });
 
@@ -114,4 +115,34 @@ test("되돌리기가 중간에 실패하면 원래 글이 그대로 남는다",
 test("다른 매장 사장님은 우리 소식을 되돌릴 수 없다", async () => {
   await expect(api.replaceNews(OTHER_TOKEN, "hankki", [])).rejects.toMatchObject({ status: 403 });
   expect(await api.fetchPublishedNews()).toHaveLength(3);
+});
+
+// ---------- Gemini 1차 검토에서 찾은 것 ----------
+const post = (body: object) => raw("news_posts", OWNER_TOKEN, { method: "POST", body: JSON.stringify({ store_id: "hankki", slug: "direct", title_ko: "제목", body_ko: "내용", ...body }) });
+
+test.each(["-infinity", "0100-01-01 00:00:00+00 BC", "1999-01-01"])("화면을 깨뜨리는 공개일 %s은 저장되지 않는다", async (published_at) => {
+  expect((await post({ status: "published", published_at })).status).toBe(400);
+});
+
+test("미래 날짜로 공개하면 지금으로 바꾸고, 작성 중인 글에는 공개일을 두지 않는다", async () => {
+  const [future] = await (await post({ status: "published", published_at: "2099-01-01" })).json();
+  expect(new Date(future.published_at).getTime()).toBeLessThanOrEqual(Date.now() + 1000);
+  const [draft] = await (await post({ slug: "d2", published_at: "2026-01-01" })).json();
+  expect(draft.published_at).toBeNull();
+});
+
+test.each([["공백으로 부풀린 내용", { body_ko: " ".repeat(5000) + "a" }], ["줄바꿈뿐인 제목", { title_ko: "\n\t\n" }], ["공백뿐인 영어", { title_en: "\n", body_en: "\n" }]])(
+  "%s은 저장되지 않는다", async (_name, body) => expect((await post(body)).status).toBe(400));
+
+test("되돌리기가 함수 안에서 다른 쓰기와 줄을 선다", async () => {
+  // PGlite는 연결이 하나라 동시 실행을 재현할 수 없다. 지우기 전에 잠금을 잡는지만 확인한다.
+  const { rows } = await b.pg.query<{ src: string }>("select prosrc src from pg_proc where proname = 'replace_news'");
+  expect(rows[0].src.indexOf("pg_advisory_xact_lock")).toBeGreaterThan(-1);
+  expect(rows[0].src.indexOf("pg_advisory_xact_lock")).toBeLessThan(rows[0].src.indexOf("delete from"));
+});
+
+test("401 응답이 JSON이 아니어도 로그인 만료로 처리한다", async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => new Response("<html>Unauthorized</html>", { status: 401 });
+  try { await expect(api.fetchOwnerStore("x")).rejects.toBeInstanceOf(api.AuthExpired); } finally { globalThis.fetch = real; }
 });

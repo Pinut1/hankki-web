@@ -16,10 +16,18 @@ export default function EditNews({ params }: PageProps<"/admin/news/[id]">) {
 async function Editor({ params }: Pick<PageProps<"/admin/news/[id]">, "params">) {
   const { id } = await params;
   const { token, store } = await requireOwner();
-  if (id === "new") return <NewsEditor key="new" post={null} save={saveNews.bind(null, null)} />;
+  if (id === "new") {
+    return (
+      <>
+        <h1 className="mb-6 text-2xl font-semibold">새 소식 쓰기</h1>
+        <NewsEditor key="new" post={null} save={saveNews.bind(null, null)} />
+      </>
+    );
+  }
   const post = (await fetchNewsById(token, store, id)) ?? notFound();
   return (
     <>
+      <h1 className="mb-6 text-2xl font-semibold">소식 고치기</h1>
       <NewsEditor key={post.id} post={post} save={saveNews.bind(null, post.id)} />
       <form action={removeNews.bind(null, post.id)} className="mt-10 border-t border-line pt-6">
         <ConfirmButton question="이 소식을 지울까요? 되돌릴 수 없습니다.">이 소식 지우기</ConfirmButton>

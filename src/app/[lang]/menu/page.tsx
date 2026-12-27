@@ -1,16 +1,15 @@
 import type { Metadata } from "next";
-import { lang as langParam } from "next/root-params";
 import { MenuBoard } from "@/components/menu-board";
 import { getMenu } from "@/lib/data";
 import { CATEGORY_EN, dict, menuLine } from "@/lib/i18n";
-import type { Lang } from "@/lib/types";
+import { currentLang } from "@/lib/lang";
 
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: dict[(await langParam()) as Lang].menu };
+  return { title: dict[await currentLang()].menu };
 }
 
 export default async function MenuPage() {
-  const lang = (await langParam()) as Lang;
+  const lang = await currentLang();
   const t = dict[lang];
   const menu = await getMenu();
   const lines = menu.items.map((m) => menuLine(m, menu, lang));

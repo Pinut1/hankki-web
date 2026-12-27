@@ -7,12 +7,14 @@ create table if not exists public.news_posts (
   id uuid primary key default gen_random_uuid(),
   store_id text not null references public.stores(id) on delete cascade,
   slug text not null check (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and length(slug) <= 60),
-  title_ko text not null check (length(btrim(title_ko)) between 1 and 80),
-  body_ko text not null check (length(btrim(body_ko)) between 1 and 4000),
-  title_en text check (length(btrim(title_en)) between 1 and 120),
-  body_en text check (length(btrim(body_en)) between 1 and 6000),
+  -- 길이는 공백까지 센다. 공백만 있는 글은 따로 막는다.
+  title_ko text not null check (length(title_ko) <= 80 and title_ko ~ '\S'),
+  body_ko text not null check (length(body_ko) <= 4000 and body_ko ~ '\S'),
+  title_en text check (length(title_en) <= 120 and title_en ~ '\S'),
+  body_en text check (length(body_en) <= 6000 and body_en ~ '\S'),
   status text not null default 'draft' check (status in ('draft', 'published')),
-  published_at timestamptz,
+  -- '-infinity'나 기원전 날짜는 자바스크립트 Date로 읽을 수 없어 화면이 깨진다
+  published_at timestamptz check (published_at between '2020-01-01' and '2100-01-01'),
   version int not null default 1,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -41,6 +43,9 @@ begin
     new.created_at := old.created_at;
   end if;
   new.updated_at := now();
+  if tg_op = 'INSERT' and new.status = 'draft' then
+    new.published_at := null;
+  end if;
   if new.status = 'published' and (new.published_at is null or new.published_at > now()) then
     new.published_at := now();
   end if;
@@ -80,6 +85,8 @@ begin
   if not exists (select 1 from public.owners where user_id = (select auth.uid()) and store_id = p_store_id) then
     raise exception 'owner_only' using errcode = '42501';
   end if;
+  -- 두 번이 겹치면 뒤의 것이 앞의 글과 주소가 부딪힌다. 지우기 전부터 줄을 세운다.
+  perform pg_advisory_xact_lock(hashtext('news_posts:' || p_store_id));
   delete from public.news_posts where store_id = p_store_id;
   insert into public.news_posts (store_id, slug, title_ko, body_ko, title_en, body_en, status, published_at)
   select p_store_id, p->>'slug', p->>'title_ko', p->>'body_ko', p->>'title_en', p->>'body_en',

@@ -16,11 +16,14 @@ export class AuthExpired extends Error {}
 export const STORE_ID = "hankki";
 const NEWS_COLUMNS = "id,slug,title_ko,body_ko,title_en,body_en,status,published_at,updated_at,version";
 
-function env(name: "SUPABASE_URL" | "SUPABASE_ANON_KEY" | "TABLE_ORDER_URL") {
-  const v = process.env[name];
-  if (!v) throw new BackendError(`${name} is not set`, 500);
-  return v.replace(/\/$/, "");
+function required(name: string, value: string | undefined) {
+  if (!value) throw new BackendError(`${name} is not set`, 500);
+  return value.replace(/\/$/, "");
 }
+// process.env.이름 을 그대로 써야 Next.js가 어떤 값에 기대는지 알고 캐시를 나눈다
+const supabaseUrl = () => required("SUPABASE_URL", process.env.SUPABASE_URL);
+const anonKey = () => required("SUPABASE_ANON_KEY", process.env.SUPABASE_ANON_KEY);
+const tableOrderUrl = () => required("TABLE_ORDER_URL", process.env.TABLE_ORDER_URL);
 
 async function request(url: string, init: RequestInit): Promise<unknown> {
   let res: Response;
@@ -29,6 +32,7 @@ async function request(url: string, init: RequestInit): Promise<unknown> {
   } catch (e) {
     throw new BackendError(`unreachable: ${(e as Error).message}`, 503);
   }
+  if (res.status === 401) throw new AuthExpired(); // 본문이 JSON이 아닐 수도 있어 먼저 본다
   const text = await res.text();
   let body: unknown = null;
   try {
@@ -36,7 +40,6 @@ async function request(url: string, init: RequestInit): Promise<unknown> {
   } catch {
     throw new BackendError("invalid JSON", 502);
   }
-  if (res.status === 401) throw new AuthExpired();
   if (!res.ok) {
     const { message, error, code } = (body ?? {}) as { message?: string; error?: string; code?: string };
     throw new BackendError(message ?? error ?? `HTTP ${res.status}`, res.status, code);
@@ -45,8 +48,8 @@ async function request(url: string, init: RequestInit): Promise<unknown> {
 }
 
 function db(path: string, token: string | null, init: { method?: string; body?: unknown; prefer?: string } = {}) {
-  const key = env("SUPABASE_ANON_KEY");
-  return request(`${env("SUPABASE_URL")}/rest/v1/${path}`, {
+  const key = anonKey();
+  return request(`${supabaseUrl()}/rest/v1/${path}`, {
     method: init.method ?? "GET",
     headers: {
       apikey: key,
@@ -66,21 +69,21 @@ export async function fetchPublishedNews(): Promise<NewsPost[]> {
 }
 
 export async function fetchMenu(): Promise<Menu> {
-  const menu = (await request(`${env("TABLE_ORDER_URL")}/api/menu`, {})) as Menu;
+  const menu = (await request(`${tableOrderUrl()}/api/menu`, {})) as Menu;
   if (!Array.isArray(menu?.items) || menu.items.length === 0) throw new BackendError("menu is empty", 502);
   return menu;
 }
 
 // ---------- 사장님 ----------
 export async function demoLogin(): Promise<{ token: string; expiresIn: number }> {
-  const s = (await request(`${env("TABLE_ORDER_URL")}/api/demo-login`, { method: "POST" })) as { access_token?: string; expires_in?: number };
+  const s = (await request(`${tableOrderUrl()}/api/demo-login`, { method: "POST" })) as { access_token?: string; expires_in?: number };
   if (!s?.access_token) throw new BackendError("no token", 502);
   return { token: s.access_token, expiresIn: s.expires_in ?? 3600 };
 }
 
-/** 이 토큰의 주인이 맡은 매장. 사장님이 아니면 null (RLS라 자기 행만 보인다) */
+/** 이 토큰의 주인이 한끼식당 사장님이면 매장 id, 아니면 null (RLS라 자기 행만 보인다) */
 export async function fetchOwnerStore(token: string): Promise<string | null> {
-  const rows = (await db("owners?select=store_id", token)) as { store_id: string }[];
+  const rows = (await db(`owners?store_id=eq.${STORE_ID}&select=store_id`, token)) as { store_id: string }[];
   return rows[0]?.store_id ?? null;
 }
 
@@ -150,7 +153,7 @@ export async function replaceNews(token: string, store: string, posts: SeedPost[
 }
 
 export async function patchMenuItem(token: string, id: string, patch: { price?: number; isSoldOut?: boolean }): Promise<void> {
-  await request(`${env("TABLE_ORDER_URL")}/api/menu?id=${q(id)}`, {
+  await request(`${tableOrderUrl()}/api/menu?id=${q(id)}`, {
     method: "PATCH",
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
     body: JSON.stringify(patch),

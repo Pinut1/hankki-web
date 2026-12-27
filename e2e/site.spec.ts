@@ -151,6 +151,7 @@ test("품절과 가격을 바꾸면 홈페이지 메뉴가 바로 바뀐다", as
 });
 
 test("서버가 멈춰도 만들어 둔 페이지는 열리고, 관리 화면은 저장 실패를 알린다", async ({ page, request }) => {
+  expect((await request.get("/ko/menu")).status()).toBe(200); // 한 번 만들어 둔다
   await login(page);
   await page.goto("/admin/news/new");
   await page.getByLabel("제목", { exact: true }).fill("장애 중 저장");
@@ -165,4 +166,99 @@ test("서버가 멈춰도 만들어 둔 페이지는 열리고, 관리 화면은
 test("정리 주소는 비밀값 없이 부를 수 없다", async ({ request }) => {
   expect((await request.get("/api/cron/reset")).status()).toBe(401);
   expect((await request.get("/api/cron/reset", { headers: { authorization: "Bearer wrong" } })).status()).toBe(401);
+});
+
+// ---------- Gemini 1차 검토에서 찾은 것 ----------
+test("언어가 없는 이상한 주소도 500이 아니라 404", async ({ request }) => {
+  for (const path of ["/admin2", "/api/foo", "/foo/bar.png", "/sitemap.xml"]) expect((await request.get(path)).status(), path).toBe(404);
+  expect((await request.get("/robots.txt")).status()).toBe(200);
+});
+
+test("글을 저장한 뒤 새 소식 쓰기를 다시 열면 빈 칸이고, 이름표가 보이는 칸을 가리킨다", async ({ page }) => {
+  await login(page);
+  const title = page.getByRole("textbox", { name: "제목", exact: true }); // 숨어 있는 이전 화면은 세지 않는다
+  await page.getByRole("link", { name: "새 소식 쓰기" }).click();
+  await title.fill("첫 글");
+  await page.getByLabel("내용", { exact: true }).fill("내용");
+  await page.getByLabel(/^주소/).fill("first-post");
+  await page.getByRole("button", { name: "작성 중으로 저장" }).click();
+  await expect(page).toHaveURL(/\/admin\/news\/[0-9a-f-]{36}$/);
+  await expect(title).toHaveValue("첫 글");
+  await page.getByText("제목", { exact: true }).filter({ visible: true }).first().click();
+  await expect(title).toBeFocused();
+  await page.getByRole("link", { name: "소식", exact: true }).click();
+  await page.getByRole("link", { name: "새 소식 쓰기" }).click();
+  await expect(page).toHaveURL(/\/new$/);
+  await expect(title).toHaveValue("");
+});
+
+test("다른 곳에서 바뀐 가격을 품절만 바꾸면서 되돌리지 않는다", async ({ page, request }) => {
+  await login(page);
+  await page.goto("/admin/menu");
+  const row = page.getByRole("form", { name: "김치찌개" });
+  await expect(row.getByRole("textbox")).toHaveValue("9000");
+  // 그사이 테이블오더 앱에서 가격을 올렸다
+  await request.patch(`${BACKEND}/api/menu?id=kimchi-jjigae`, { headers: { authorization: "Bearer owner-token" }, data: { price: 9900 } });
+  await row.getByRole("checkbox").check();
+  await row.getByRole("button").click();
+  await expect(row.getByRole("status")).toHaveText("저장했습니다.");
+  const menu = await (await request.get(`${BACKEND}/api/menu`)).json();
+  expect(menu.items[0]).toMatchObject({ price: 9900, isSoldOut: true });
+  await expect(row.getByRole("textbox")).toHaveValue("9900"); // 화면도 새 가격으로 맞춰진다
+});
+
+test("영어 칸을 보고 있어도 한국어 칸의 오류를 볼 수 있다", async ({ page }) => {
+  await login(page);
+  await page.goto("/admin/news/new");
+  await page.getByLabel(/^주소/).fill("only-slug");
+  await page.getByRole("button", { name: "영어" }).click();
+  await page.getByRole("button", { name: "공개하기" }).click();
+  await expect(page.getByText("제목을 입력해 주세요.")).toBeVisible();
+});
+
+test("저장하는 순간 인터넷이 끊겨도 쓰던 글이 남는다", async ({ page, context }) => {
+  await login(page);
+  await page.goto("/admin/news/new");
+  await page.getByLabel("제목", { exact: true }).fill("끊긴 글");
+  await page.getByLabel("내용", { exact: true }).fill("내용");
+  await page.getByLabel(/^주소/).fill("offline");
+  await context.setOffline(true);
+  await page.getByRole("button", { name: "공개하기" }).click();
+  await expect(page.getByRole("status")).toContainText("저장하지 못했습니다");
+  await expect(page.getByLabel("제목", { exact: true })).toHaveValue("끊긴 글");
+});
+
+test("망가진 쿠키나 끝난 로그인은 로그인 화면으로 보낸다", async ({ page, context, baseURL }) => {
+  for (const value of ["expired", "%0Abad", "other-token"]) {
+    await context.addCookies([{ name: "owner_token", value, url: `${baseURL}/admin` }]);
+    await page.goto("/admin");
+    await expect(page, value).toHaveURL(/\/admin\/login$/);
+    await context.clearCookies();
+  }
+});
+
+test("로그인이 끝난 뒤 되돌리기를 누르면 로그인 화면으로 간다", async ({ page, context }) => {
+  await login(page);
+  await context.clearCookies();
+  page.on("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "처음 상태로 되돌리기" }).click();
+  await expect(page).toHaveURL(/\/admin\/login$/);
+});
+
+test("새벽 정리 직후 첫 방문자도 정리된 화면을 본다", async ({ page, request }) => {
+  await login(page);
+  await page.getByRole("link", { name: /1월 1일은/ }).click();
+  await page.getByLabel("제목", { exact: true }).fill("장난 글");
+  await page.getByRole("button", { name: "고친 내용 공개" }).click();
+  await expect(page.getByRole("status")).toHaveText("공개했습니다.");
+  expect(await (await request.get("/ko/news")).text()).toContain("장난 글");
+  await request.get("/api/cron/reset", { headers: { authorization: "Bearer dev-secret" } });
+  expect(await (await request.get("/ko/news")).text()).not.toContain("장난 글");
+});
+
+test("체험 로그인이 몰리면 잠시 뒤 다시 하라고 알린다", async ({ page, request }) => {
+  await request.get(`${BACKEND}/__login-busy`);
+  await page.goto("/admin/login");
+  await page.getByRole("button", { name: "체험 로그인" }).click();
+  await expect(page.getByRole("status")).toContainText("1분 뒤");
 });

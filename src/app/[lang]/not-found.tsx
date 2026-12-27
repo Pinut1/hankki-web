@@ -1,10 +1,9 @@
 import Link from "next/link";
-import { lang as langParam } from "next/root-params";
 import { dict } from "@/lib/i18n";
-import type { Lang } from "@/lib/types";
+import { langOrDefault } from "@/lib/lang";
 
 export default async function NotFound() {
-  const lang = (await langParam()) as Lang;
+  const lang = await langOrDefault();
   return (
     <>
       <h1 className="font-sign text-3xl">{dict[lang].notFound}</h1>

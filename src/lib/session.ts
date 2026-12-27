@@ -23,7 +23,7 @@ export async function clearSession() {
 /** 로그인한 사장님. 아니면 null */
 export async function getOwner(): Promise<{ token: string; store: string } | null> {
   const token = (await cookies()).get(COOKIE)?.value;
-  if (!token) return null;
+  if (!token || !/^[\w.-]+$/.test(token)) return null; // JWT에 없는 글자가 섞이면 헤더로 보낼 수 없다
   try {
     const store = await fetchOwnerStore(token);
     return store ? { token, store } : null;
