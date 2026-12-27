@@ -3,6 +3,9 @@
 식당 홈페이지와, 사장님이 소식과 메뉴를 직접 고치는 관리 화면입니다. Next.js 16(App Router)과 TypeScript로 만들었습니다.
 메뉴는 [테이블오더](https://github.com/Pinut1/table-order) 서버의 것을 그대로 읽고 씁니다. 가상의 식당이고 실제로 영업하지 않습니다.
 
+- 홈페이지: https://kimyoungwook-hankki.vercel.app
+- 관리 화면: https://kimyoungwook-hankki.vercel.app/admin/login (`체험 로그인` 버튼, 비밀번호 없음)
+
 ## 할 수 있는 것
 - **손님:** 소개, 메뉴(종류·맵지 않은 것·채식), 소식. 한국어와 영어, 다크 모드, 휴대폰 화면
 - **사장님:** 소식 쓰기(미리보기, 작성 중/공개, 영어), 메뉴 가격과 품절 바꾸기. 저장하면 홈페이지가 바로 바뀝니다.
