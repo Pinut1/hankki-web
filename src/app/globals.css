@@ -1,0 +1,47 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+  --paper: #ffffff;
+  --ink: #1f1c1a;
+  --soft: #6b625c;
+  --line: #ded8d3;
+  --wash: #f6f3f0;
+  --brand: #8f4a32;
+  --on-brand: #ffffff;
+  --danger: #b3261e;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #171412;
+    --ink: #f0ebe7;
+    --soft: #a89e97;
+    --line: #3a342f;
+    --wash: #211d1a;
+    --brand: #f0a588;
+    --on-brand: #2b130a;
+    --danger: #ffb4ab;
+  }
+}
+@theme inline {
+  --color-paper: var(--paper);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-line: var(--line);
+  --color-wash: var(--wash);
+  --color-brand: var(--brand);
+  --color-on-brand: var(--on-brand);
+  --color-danger: var(--danger);
+  --font-sans: Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --font-sign: var(--font-gowun), "Nanum Myeongjo", serif;
+}
+body { background: var(--paper); color: var(--ink); word-break: keep-all; overflow-wrap: anywhere; }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+@layer components {
+  .btn { @apply inline-flex min-h-11 items-center justify-center rounded border border-line px-4 font-medium transition-colors hover:border-ink disabled:opacity-50; }
+  .btn-brand { @apply border-brand bg-brand text-on-brand hover:border-brand hover:opacity-90; }
+  .field { @apply w-full rounded border border-line bg-paper px-3 py-2 text-base; }
+  .link { @apply text-brand underline underline-offset-4; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
