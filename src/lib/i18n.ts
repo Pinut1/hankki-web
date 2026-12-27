@@ -4,7 +4,7 @@ export const dict = {
   ko: {
     name: "한끼식당",
     tagline: "찌개 하나, 밥 한 공기",
-    intro: "점심에는 찌개와 정식, 저녁에는 전과 떡볶이를 냅니다. 메뉴는 한국어, 영어, 베트남어로 볼 수 있습니다.",
+    intro: "점심에는 찌개와 정식, 저녁에는 전과 떡볶이를 냅니다. QR 주문 화면은 한국어, 영어, 베트남어로 볼 수 있습니다.",
     menu: "메뉴", news: "소식", home: "처음으로",
     seeMenu: "메뉴 보기", order: "QR 주문 해 보기", today: "오늘의 식사", allMenu: "전체 메뉴", allNews: "소식 모두 보기",
     soldOut: "품절", all: "전체", notSpicy: "안 매운 것만", vegetarian: "채식 메뉴만",
@@ -16,7 +16,7 @@ export const dict = {
   en: {
     name: "Hankki Sikdang",
     tagline: "A stew and a bowl of rice",
-    intro: "Stews and set meals at lunch, savory pancakes and tteokbokki in the evening. Our table menu is in Korean, English and Vietnamese.",
+    intro: "Stews and set meals at lunch, savory pancakes and tteokbokki in the evening. QR ordering at the table works in Korean, English and Vietnamese.",
     menu: "Menu", news: "News", home: "Home",
     seeMenu: "See the menu", order: "Try ordering by QR", today: "Meals", allMenu: "Full menu", allNews: "All news",
     soldOut: "Sold out", all: "All", notSpicy: "Not spicy", vegetarian: "Vegetarian",
